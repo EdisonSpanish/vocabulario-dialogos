@@ -1,7 +1,7 @@
-/* acceso-alumnos.js v3 — login por correo (código de 6 dígitos) o con Google vía Apps Script; contraseña común como respaldo.
+/* acceso-alumnos.js v3.5 — login por correo (código de 6 dígitos) o con Google vía Apps Script; contraseña común como respaldo.
    El Apps Script entrega la llave de contenido y un token de sesión firmado (30 días); con ese token se guardan puntajes y se lee «My progress».
    Base v1: acceso con contraseña para alumnos de Edison Spanish (lecturas, gramática, vocabulario, juegos).
-   Mismo archivo en todos los sitios; el build sustituye {"v": 3, "salt": "Sui9BdWdCovUhC7y/GwSyg==", "iter": 310000, "token": {"acceso_cifrado": 1, "alg": "AES-256-GCM", "kdf": "PBKDF2-SHA256+HKDF-SHA256", "s": "1oqsYQOVwsZhIcgXUZ+Acg==", "iv": "JEgj+UNIqbJMtTsH", "ct": "UM0PCFyUGySRlr8ZfgOzIpWyJ2LFQJA+ct6Y6MUMhrJNgaS4PqJY7w=="}, "tokenTexto": "edisonspanish:alumnos:ok", "sitio": "vocabulario", "api": "https://script.google.com/macros/s/AKfycbwrhSQuu150FJHnFFG0E-3r8_qLhxOxPXsTzhJ-5judVxl_DnC5jYkxcK38iy7WYKvOGg/exec", "miProgreso": "/mi-progreso/", "google": "1063328099193-0oblkhd73uko57copifh3p6p9iagu47u.apps.googleusercontent.com", "googleMock": false, "compartida": true} (sal global, iteraciones y token de verificación).
+   Mismo archivo en todos los sitios; el build sustituye {"v": 3, "salt": "Sui9BdWdCovUhC7y/GwSyg==", "iter": 310000, "token": {"acceso_cifrado": 1, "alg": "AES-256-GCM", "kdf": "PBKDF2-SHA256+HKDF-SHA256", "s": "C2tBznjsTOW9KEVjdfb2sg==", "iv": "VWVp/SPNpmNPTXx6", "ct": "vAdegFUab9RS2naBs1QulKkTIqe8apaWBV6T0V1FkrpQjeZmdtnsWg=="}, "tokenTexto": "edisonspanish:alumnos:ok", "sitio": "vocabulario", "api": "https://script.google.com/macros/s/AKfycbwrhSQuu150FJHnFFG0E-3r8_qLhxOxPXsTzhJ-5judVxl_DnC5jYkxcK38iy7WYKvOGg/exec", "miProgreso": "/mi-progreso/", "google": "1063328099193-0oblkhd73uko57copifh3p6p9iagu47u.apps.googleusercontent.com", "googleMock": false, "compartida": true} (sal global, iteraciones y token de verificación).
    - La contraseña nunca está en este archivo: se comprueba descifrando un token conocido (PBKDF2-SHA256 → HKDF → AES-256-GCM).
    - Si es correcta se guarda la LLAVE derivada (no la contraseña) en una cookie común a *.edisonspanish.com (30 días);
      en localhost / 127.0.0.1 (pruebas) y en otros dominios, en localStorage.
@@ -11,7 +11,7 @@
    API: window.EdisonAcceso = { pendiente(), desbloqueado(), probar(pw), descifrarJSON(o), descifrarTexto(o), abrir(), salir(), listo } */
 (function () {
   'use strict';
-  var CFG = {"v": 3, "salt": "Sui9BdWdCovUhC7y/GwSyg==", "iter": 310000, "token": {"acceso_cifrado": 1, "alg": "AES-256-GCM", "kdf": "PBKDF2-SHA256+HKDF-SHA256", "s": "1oqsYQOVwsZhIcgXUZ+Acg==", "iv": "JEgj+UNIqbJMtTsH", "ct": "UM0PCFyUGySRlr8ZfgOzIpWyJ2LFQJA+ct6Y6MUMhrJNgaS4PqJY7w=="}, "tokenTexto": "edisonspanish:alumnos:ok", "sitio": "vocabulario", "api": "https://script.google.com/macros/s/AKfycbwrhSQuu150FJHnFFG0E-3r8_qLhxOxPXsTzhJ-5judVxl_DnC5jYkxcK38iy7WYKvOGg/exec", "miProgreso": "/mi-progreso/", "google": "1063328099193-0oblkhd73uko57copifh3p6p9iagu47u.apps.googleusercontent.com", "googleMock": false, "compartida": true};
+  var CFG = {"v": 3, "salt": "Sui9BdWdCovUhC7y/GwSyg==", "iter": 310000, "token": {"acceso_cifrado": 1, "alg": "AES-256-GCM", "kdf": "PBKDF2-SHA256+HKDF-SHA256", "s": "C2tBznjsTOW9KEVjdfb2sg==", "iv": "VWVp/SPNpmNPTXx6", "ct": "vAdegFUab9RS2naBs1QulKkTIqe8apaWBV6T0V1FkrpQjeZmdtnsWg=="}, "tokenTexto": "edisonspanish:alumnos:ok", "sitio": "vocabulario", "api": "https://script.google.com/macros/s/AKfycbwrhSQuu150FJHnFFG0E-3r8_qLhxOxPXsTzhJ-5judVxl_DnC5jYkxcK38iy7WYKvOGg/exec", "miProgreso": "/mi-progreso/", "google": "1063328099193-0oblkhd73uko57copifh3p6p9iagu47u.apps.googleusercontent.com", "googleMock": false, "compartida": true};
   var NOMBRE = 'es_alumnos';
   var DOMINIO = 'edisonspanish.com';
   var INFO = 'edisonspanish-alumnos-v1';
@@ -63,7 +63,23 @@
     if (dec.decode(u.slice(0, 4)) !== 'ESA1') return Promise.reject(new Error('formato'));
     return descifrarPartes(u.slice(4, 20), u.slice(20, 32), u.slice(32));
   }
-  function verificar() { return descifrarTexto(CFG.token).then(function (t) { if (t !== CFG.tokenTexto) throw new Error('token'); }); }
+  // ¿sirve esta llave? Se prueba con el primer bloque cifrado de ESTA página (así vale aunque el JS en caché tenga un token de otra generación de llave);
+  // sin bloques, con el token de verificación del módulo.
+  function verificar() {
+    var b = bloques()[0];
+    if (b) return descifrarTexto(JSON.parse(b.textContent)).then(function () {});
+    return descifrarTexto(CFG.token).then(function (t) { if (t !== CFG.tokenTexto) throw new Error('token'); });
+  }
+  // v3.5 · rotación de llave: el servidor entrega la llave actual y la anterior; se usa la que abre esta página (se guarda siempre la actual)
+  function probarLlaves(lista) {
+    var cand = lista.filter(Boolean), i = 0;
+    function sig() {
+      if (i >= cand.length) return Promise.reject(new Error('llave'));
+      var k = cand[i++];
+      return usarLlave(deB64(k)).then(verificar).catch(sig);
+    }
+    return sig();
+  }
   function derivar(pw) {
     return subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']).then(function (k) {
       return subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: deB64(CFG.salt), iterations: CFG.iter }, k, 256);
@@ -91,12 +107,12 @@
     var p = JSON.parse(dec.decode(deB64(String(tok).split('.')[0])));
     return { t: tok, e: p.e, n: p.n || p.e, exp: p.exp };
   }
-  function guardarSesion() { guardar('3.' + aB64(llave) + '.' + (sesion ? sesion.t : '')); }
+  function guardarSesion(cek) { guardar('3.' + aB64(cek ? deB64(cek) : llave) + '.' + (sesion ? sesion.t : '')); }
   function entrarConRespuesta(j) {
     if (!j || j.result !== 'success' || !j.cek || !j.token) { var er = new Error((j && j.message) || 'error'); er.detalle = j && j.detalle; return Promise.reject(er); }
     var antes = [llave, hkdfBase, sesion];
-    return usarLlave(deB64(j.cek)).then(verificar).catch(function () { throw new Error('llave'); }).then(function () {
-      sesion = leerToken(j.token); guardarSesion();
+    return probarLlaves([j.cek, j.cek_anterior]).then(function () {
+      sesion = leerToken(j.token); guardarSesion(j.cek);
       try { localStorage.setItem('es_alumnos_comprobado', String(Date.now())); } catch (e) {}
     }).catch(function (e) { llave = antes[0]; hkdfBase = antes[1]; sesion = antes[2]; throw e; });
   }
@@ -300,8 +316,16 @@
       } else bytes = deB64(g);               // v1: llave de la contraseña común (cookies actuales)
     } catch (e) { bytes = null; sesion = null; }
     if (!bytes || bytes.length !== 32) { borrar(); marcar(false); resolverListo(false); return; }
-    usarLlave(bytes).then(verificar).then(entrar).then(comprobarSesion).catch(function () {
-      borrar(); llave = hkdfBase = sesion = null; marcar(false); resolverListo(false);   // llave rotada o sesión caducada
+    usarLlave(bytes).then(verificar).catch(function (e) {
+      // la llave guardada ya no abre esta página (llave rotada tras retirar a un alumno): si la sesión sigue vigente, el servidor da la nueva sin que el alumno haga nada
+      if (!sesion || !CFG.api) throw e;
+      return api({ accion: 'sesion', token: sesion.t }).then(function (j) {      // api() cierra la sesión si el alumno fue quitado (revocado)
+        if (!j || j.result !== 'success' || !j.cek) throw new Error('sesion');
+        return probarLlaves([j.cek, j.cek_anterior]).then(function () { guardarSesion(j.cek); });
+      }, function () { var er = new Error('red'); er.red = true; throw er; });
+    }).then(entrar).then(comprobarSesion).catch(function (e) {
+      if (!(e && e.red)) borrar();     // sin conexión no se borra la sesión: al volver la red se recupera sola
+      llave = hkdfBase = null; if (!(e && e.red)) sesion = null; marcar(false); resolverListo(false);   // llave rotada sin sesión vigente, o sesión caducada
     });
   }
 
