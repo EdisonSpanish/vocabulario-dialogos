@@ -290,6 +290,7 @@
         resumen.textContent = '✓ ' + aciertos + ' de ' + n + ' a la primera';
         art.setAttribute('data-hecho', '1');
         anunciar('Ejercicio ' + k + ' completado: ' + aciertos + ' de ' + n);
+        document.dispatchEvent(new CustomEvent('ejercicio:terminado', { detail: { ejercicio: e.id, titulo: e.title_en, numero: k, aciertos: aciertos, total: n } }));
       }
     }
     var api = { e: e, cc: cc, cuerpo: cuerpo, item: item };
