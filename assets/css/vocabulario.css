@@ -366,3 +366,34 @@ mark.lex{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--ocre
   .dlinea[data-hablante="B"]{margin-left:.6rem}
   .vocab{grid-template-columns:1fr}
 }
+
+/* descargas */
+.aviso-descargas{margin:.9rem 0 0}
+.aviso-descargas .btn,.cuadernillo .btn{text-decoration:none;display:inline-flex;align-items:center;gap:.3rem;color:var(--papel-claro)!important}
+.cuadernillo .meta,.lista-pdf .meta{font-size:.85rem;color:var(--suave)}
+.cuadernillo{display:flex;flex-wrap:wrap;gap:.4rem .9rem;align-items:center;margin:.2rem 0 1rem}
+.lista-pdf{list-style:none;padding:0;margin:0;display:grid;gap:.6rem;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))}
+.lista-pdf li{display:flex;flex-direction:column;gap:.2rem;background:var(--fondo-caja);border-left:5px solid var(--nivel);border-radius:10px;padding:.7rem .9rem;box-shadow:0 3px 12px rgba(47,66,84,.08)}
+.lista-pdf .pdf{text-decoration:none;color:var(--tinta)!important;min-height:44px}
+.lista-pdf .pdf strong{font-family:var(--titulo);color:var(--pizarra)}
+.lista-pdf .pdf:hover strong{text-decoration:underline}
+.lista-pdf .en{display:block;font-size:.9rem;color:var(--suave);font-style:italic}
+@media (max-width:30rem){.lista-pdf{grid-template-columns:1fr}}
+.lista-pdf li[data-bloqueada] .pdf strong{color:var(--suave)}
+.zona-alumnos h2{margin-top:0;font-family:var(--titulo);color:var(--pizarra)}
+.acceso-nota-grande{font-weight:600}
+html.acceso-alumno .candado-pdf{display:none}
+.muestra-libre{border:2px solid var(--ok);background:var(--fondo-caja)}
+.muestra-libre h2{margin-top:0;font-family:var(--titulo);color:var(--pizarra)}
+.lista-pdf li[data-abierta]{border-left-color:var(--ok)}
+.serie-imagenes{margin-top:1.6rem;padding-top:1rem;border-top:1px dashed rgba(47,66,84,.25)}
+.serie-imagenes h3,.nivel-grupo.descargas h3{font-family:var(--titulo);color:var(--pizarra);font-size:1.2rem;margin:1.1rem 0 .5rem}
+.fichas-sueltas{margin:.3rem 0 1.2rem}
+.fichas-sueltas summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.fichas-sueltas .lista-pdf{margin-top:.6rem}
+.cuadernillo.muestras-pack{font-size:.95rem}
+.aviso-cruzado{margin:.9rem 0 0;font-size:.98rem}
+
+/* Visible sin el módulo de acceso (el deploy añade acceso-alumnos.css, que tiene las mismas reglas) */
+html.acceso-alumno [data-solo-visitante]{display:none!important}
+html:not(.acceso-alumno) [data-solo-alumno]{display:none!important}
