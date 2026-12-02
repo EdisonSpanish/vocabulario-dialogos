@@ -229,7 +229,8 @@ svg .resaltado{stroke:#D4A34A!important;stroke-width:6!important}
 .linea-orden.mal{border-style:solid;border-color:var(--mal)}
 .ficha-p{font:inherit;border:2px solid var(--pizarra);background:var(--papel-claro);color:var(--pizarra);border-radius:999px;padding:.3rem .85rem;min-height:42px;cursor:pointer}
 .fichas-p{display:flex;flex-wrap:wrap;gap:.35rem;margin:0 0 .45rem}
-.resumen{margin:.6rem 0 0;font-weight:700;color:var(--nivel-osc)}
+.resumen{margin:.6rem 0 0;font-weight:700;color:var(--nivel-osc);display:flex;flex-wrap:wrap;align-items:center;gap:.55rem 1rem}
+.resumen .otra-vez{padding:.35rem .9rem;min-height:36px;font-size:.92rem;font-weight:700}
 .pop{animation:pop .35s ease}
 .shake{animation:shake .4s ease}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.08)}100%{transform:scale(1)}}
