@@ -146,17 +146,57 @@
   function pararCola() { turnoCola++; try { window.speechSynthesis.cancel(); } catch (e) {} }
 
   /* ---------- arrastrar (puntero + toque + teclado) ---------- */
+  var _arrastresActivos = [];
+  function _cancelarArrastres(ev) {
+    _arrastresActivos.slice().forEach(function (f) { f(ev, true); });
+    document.querySelectorAll('body > .fantasma').forEach(function (n) { n.remove(); });
+  }
+  window.addEventListener('blur', function () { _cancelarArrastres(null); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) _cancelarArrastres(null); });
+  window.addEventListener('pagehide', function () { _cancelarArrastres(null); });
   function arrastrable(pieza, opts) {
     // opts: destinos() -> [el], soltar(destino), tocar()
-    var ini = null, fantasma = null, actual = null;
+    var ini = null, fantasma = null, actual = null, cerrando = false;
+    function quitarFantasma() {
+      if (fantasma) { try { fantasma.remove(); } catch (e) {} fantasma = null; }
+      if (actual) { actual.classList.remove('encima'); actual = null; }
+    }
+    function destinoEn(x, y) {
+      var ds = opts.destinos();
+      for (var i = 0; i < ds.length; i++) {
+        var r = ds[i].getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return ds[i];
+      }
+      return null;
+    }
+    function fin(ev, cancel) {
+      if (cerrando) return;
+      if (!ini) { quitarFantasma(); return; }
+      if (ev && ev.pointerId != null && ini.id != null && ev.pointerId !== ini.id) return;
+      cerrando = true;
+      var arrastrando = !!fantasma, d = actual, pid = ini && ini.id;
+      if (!d && ev) d = destinoEn(ev.clientX, ev.clientY);
+      quitarFantasma();
+      ini = null;
+      try { if (pid != null) pieza.releasePointerCapture(pid); } catch (e) {}
+      try {
+        if (cancel) return;
+        if (arrastrando) { if (d) opts.soltar(d); }
+        else if (opts.tocar) opts.tocar();
+      } finally { cerrando = false; }
+    }
+    _arrastresActivos.push(fin);
     pieza.addEventListener('pointerdown', function (ev) {
-      if (pieza.disabled) return;
+      if (pieza.disabled || ev.button > 0) return;
+      if (ini) fin(ev, true);
       ini = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
       try { pieza.setPointerCapture(ev.pointerId); } catch (e) {}
     });
     pieza.addEventListener('pointermove', function (ev) {
-      if (!ini) return;
+      if (!ini || ev.pointerId !== ini.id) return;
+      if (pieza.disabled) { fin(ev, true); return; }
       if (!fantasma && Math.hypot(ev.clientX - ini.x, ev.clientY - ini.y) > 8) {
+        document.querySelectorAll('body > .fantasma').forEach(function (n) { n.remove(); });
         fantasma = pieza.cloneNode(true); fantasma.classList.add('fantasma'); fantasma.removeAttribute('id');
         document.body.appendChild(fantasma);
       }
@@ -169,27 +209,11 @@
         if (d !== actual) { if (actual) actual.classList.remove('encima'); actual = d; if (d) d.classList.add('encima'); }
       }
     });
-    function destinoEn(x, y) {
-      var ds = opts.destinos();
-      for (var i = 0; i < ds.length; i++) {
-        var r = ds[i].getBoundingClientRect();
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return ds[i];
-      }
-      return null;
-    }
-    function fin(ev, cancel) {
-      if (!ini) return;
-      var arrastrando = !!fantasma;
-      if (fantasma) { fantasma.remove(); fantasma = null; }
-      if (actual) actual.classList.remove('encima');
-      var d = actual; actual = null; ini = null;
-      if (cancel) return;
-      if (arrastrando) { if (d) opts.soltar(d); }
-      else if (opts.tocar) opts.tocar();
-    }
     pieza.addEventListener('pointerup', function (ev) { fin(ev, false); });
     pieza.addEventListener('pointercancel', function (ev) { fin(ev, true); });
+    pieza.addEventListener('lostpointercapture', function (ev) { fin(ev, true); });
     pieza.addEventListener('keydown', function (ev) { if ((ev.key === 'Enter' || ev.key === ' ') && opts.tocar) { ev.preventDefault(); opts.tocar(); } });
+    pieza.addEventListener('dragstart', function (ev) { ev.preventDefault(); });
   }
 
   /* ---------- escena: cocina ---------- */
