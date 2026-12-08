@@ -381,8 +381,56 @@
   }
 
   /* ---------- feedback ---------- */
+  /* sonidos-ejercicios v1 */
+  var SON_CLAVE = 'vocabulario:sonido', sonCtx = null;
+  function sonidoActivo() { try { return localStorage.getItem(SON_CLAVE) !== 'off'; } catch (e) { return true; } }
+  // correcto: arpegio ascendente suave (do–mi–sol–do); incorrecto: dos notas graves y cortas, sin estridencia
+  function sonido(ok) {
+    if (!sonidoActivo()) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      sonCtx = sonCtx || new AC();
+      if (sonCtx.state === 'suspended' && sonCtx.resume) sonCtx.resume();
+      var t0 = sonCtx.currentTime + 0.02, sal = sonCtx.createGain();
+      sal.gain.value = ok ? 0.20 : 0.16; sal.connect(sonCtx.destination);
+      var notas = ok ? [[523.25, 0, 0.32], [659.25, 0.07, 0.32], [783.99, 0.14, 0.34], [1046.5, 0.21, 0.5]]
+                     : [[246.94, 0, 0.2], [196.00, 0.13, 0.34]];
+      notas.forEach(function (n) {
+        [['sine', 1], ['triangle', ok ? 0.25 : 0.35]].forEach(function (capa) {
+          var o = sonCtx.createOscillator(), g = sonCtx.createGain(), t = t0 + n[1];
+          o.type = capa[0]; o.frequency.setValueAtTime(n[0], t);
+          if (!ok) o.frequency.exponentialRampToValueAtTime(n[0] * 0.94, t + n[2]);
+          g.gain.setValueAtTime(0.0001, t);
+          g.gain.exponentialRampToValueAtTime(capa[1], t + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + n[2]);
+          o.connect(g); g.connect(sal); o.start(t); o.stop(t + n[2] + 0.05);
+        });
+      });
+    } catch (e) {}
+  }
+  function cambiarSonido(b) {
+    var on = !sonidoActivo();
+    try { localStorage.setItem(SON_CLAVE, on ? 'on' : 'off'); } catch (e) {}
+    b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '🔊' : '🔇';
+    b.title = on ? 'Sound effects: on (tap to mute)' : 'Sound effects: off (tap to turn on)';
+    if (on) sonido(true);
+  }
+  // botón 🔊/🔇 junto a la barra de progreso (se pone al pintar los ejercicios: en temas con login aparecen después de entrar)
+  function botonSonido() {
+    var pr = $('.progreso'); if (!pr || $('.son-efectos', pr)) return;
+    var on = sonidoActivo();
+    var b = el('button', { type: 'button', class: 'son-efectos', style: 'font:inherit;background:none;border:0;cursor:pointer;font-size:1.15rem;min-width:44px;min-height:44px;border-radius:50%', 'aria-pressed': String(on), 'aria-label': 'Sound effects', title: on ? 'Sound effects: on (tap to mute)' : 'Sound effects: off (tap to turn on)', text: on ? '🔊' : '🔇' });
+    b.addEventListener('click', function () { cambiarSonido(b); });
+    pr.appendChild(b);
+  }
+  // avisos que no son una respuesta (faltan palabras, micrófono): sin sonido
+  var SIN_SONIDO = /^(Usa todas las palabras|No te oímos)/;
   function fb(tipo, titulo, texto) {
     var p = el('p', { class: 'fb ' + tipo, role: 'status' });
+    // «casi» = correcto con aviso de tilde («¡Correcto! Ojo con la tilde») → sonido de correcto;
+    // «Bien, sigue practicando.» (hablar sin acierto tras 3 intentos o «Ya lo dije») → sin sonido
+    if (tipo === 'ok' || (tipo === 'casi' && /^¡(Correcto|Muy bien)/.test(titulo))) sonido(true);
+    else if (tipo === 'mal' && !SIN_SONIDO.test(titulo)) sonido(false);
     p.innerHTML = '<b>' + escH(titulo) + '</b> ' + (texto ? '<span lang="en">' + resaltar(texto) + '</span>' : '');
     return p;
   }
@@ -398,6 +446,7 @@
   /* ---------- un ejercicio ---------- */
   function semillaEj(e) { return e._ronda ? (e.id + ':r' + e._ronda) : e.id; }
   function Ejercicio(e, k, cc, cont) {
+    botonSonido();
     var art = el('article', { class: 'ejercicio' + (e.extra && e.extra.no_color ? ' sin-cc' : ''), id: e.id, 'data-tipo': e.type });
     art.appendChild(el('span', { class: 'tipo', text: TIPOS[e.type] || e.type }));
     art.appendChild(el('h3', { html: '<span class="num">' + k + '.</span><span lang="en">' + escH(e.title_en) + '</span>' }));
