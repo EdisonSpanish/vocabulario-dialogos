@@ -443,14 +443,14 @@
     return h.replace(/_{3,}/, '<span class="hueco-txt">' + (rellenar ? resaltar(rellenar) : '&nbsp;') + '</span>');
   }
 
-  /* ---------- registro de errores para «Progreso web» (máx. 500 chars, JSON válido) ---------- */
+  /* ---------- registro de errores para «Progreso web» (máx. 10000 chars, JSON válido) ---------- */
   function limpiarTxtErr(s, max) {
     var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
     return max && t.length > max ? t.slice(0, Math.max(1, max - 1)) + '…' : t;
   }
   function formatearErrores(lista, prefijo) {
     try {
-      var MAX = 500;
+      var MAX = 10000;
       var pre = prefijo ? limpiarTxtErr(prefijo) : '';
       var arr = Array.isArray(lista) ? lista.filter(Boolean) : [];
       function obj(it, lim) {
@@ -469,7 +469,7 @@
       var reserva = 150;
       if (pre && pre.length + sep.length + reserva > MAX) pre = limpiarTxtErr(pre, Math.max(24, MAX - sep.length - reserva));
       var base = pre + sep;
-      var niveles = [[90, 50, 50], [65, 40, 40]];
+      var niveles = [[200, 120, 120], [120, 80, 80]];
       for (var k = 0; k < niveles.length; k++) {
         var todo = arr.map(function (it) { return obj(it, niveles[k]); });
         var cand = base + JSON.stringify(todo);
@@ -1005,13 +1005,13 @@
       hecho = true; btn.disabled = true; sol.hidden = true;
       $$('.mover button', lista).forEach(function (b) { b.disabled = true; });
       info.innerHTML = ''; info.appendChild(fb(ok ? 'ok' : 'mal', ok ? '¡Correcto!' : 'Este es el orden correcto.', e.feedback_en || ''));
-      api.item(ok && intentos === 1, (ok && intentos === 1) ? null : { n: 1, pregunta: 'Ordenar diálogo: ' + (e.title_en || ''), respuesta: primerFallo || 'orden incorrecto', correcta: pasos.map(function (p) { return limpiarTxtErr(p, 18); }).join(' / ') });
+      api.item(ok && intentos === 1, (ok && intentos === 1) ? null : { n: 1, pregunta: 'Ordenar diálogo: ' + (e.title_en || ''), respuesta: primerFallo || 'orden incorrecto', correcta: pasos.map(function (p) { return limpiarTxtErr(p); }).join(' / ') });
     }
     btn.addEventListener('click', function () {
       intentos++;
       var r = marcar();
       if (r === true) return terminar(true);
-      if (primerFallo === null) primerFallo = $$('li', lista).map(function (li) { return limpiarTxtErr(pasos[+li.getAttribute('data-k')], 18); }).join(' / ');
+      if (primerFallo === null) primerFallo = $$('li', lista).map(function (li) { return limpiarTxtErr(pasos[+li.getAttribute('data-k')]); }).join(' / ');
       info.innerHTML = ''; info.appendChild(fb('mal', 'Todavía no.', r + ' of ' + pasos.length + ' lines are in the right place (green). Move the red ones.'));
       if (intentos >= 2) sol.hidden = false;
     });
