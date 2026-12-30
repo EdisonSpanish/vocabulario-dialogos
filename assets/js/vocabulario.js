@@ -443,6 +443,53 @@
     return h.replace(/_{3,}/, '<span class="hueco-txt">' + (rellenar ? resaltar(rellenar) : '&nbsp;') + '</span>');
   }
 
+  /* ---------- registro de errores para «Progreso web» (máx. 500 chars, JSON válido) ---------- */
+  function limpiarTxtErr(s, max) {
+    var t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return max && t.length > max ? t.slice(0, Math.max(1, max - 1)) + '…' : t;
+  }
+  function formatearErrores(lista, prefijo) {
+    try {
+      var MAX = 500;
+      var pre = prefijo ? limpiarTxtErr(prefijo) : '';
+      var arr = Array.isArray(lista) ? lista.filter(Boolean) : [];
+      function obj(it, lim) {
+        return {
+          n: typeof it.n === 'number' ? it.n : (+it.n || 0),
+          pregunta: limpiarTxtErr(it.pregunta, lim[0]) || '(sin enunciado)',
+          respuesta: limpiarTxtErr(it.respuesta, lim[1]) || '(sin respuesta)',
+          correcta: limpiarTxtErr(it.correcta, lim[2]) || '(sin dato)'
+        };
+      }
+      if (!arr.length) {
+        var sin = pre ? (pre + ' | sin errores') : 'sin errores';
+        return sin.length <= MAX ? sin : limpiarTxtErr(pre, MAX - 14) + ' | sin errores';
+      }
+      var sep = pre ? ' | errores: ' : 'errores: ';
+      var reserva = 150;
+      if (pre && pre.length + sep.length + reserva > MAX) pre = limpiarTxtErr(pre, Math.max(24, MAX - sep.length - reserva));
+      var base = pre + sep;
+      var niveles = [[90, 50, 50], [65, 40, 40]];
+      for (var k = 0; k < niveles.length; k++) {
+        var todo = arr.map(function (it) { return obj(it, niveles[k]); });
+        var cand = base + JSON.stringify(todo);
+        if (cand.length <= MAX) return cand;
+      }
+      var packed = [];
+      for (var i = 0; i < arr.length; i++) {
+        var next = packed.concat([obj(arr[i], niveles[1])]);
+        if ((base + JSON.stringify(next)).length <= MAX) packed = next;
+        else break;
+      }
+      if (!packed.length) {
+        var uno = [obj(arr[0], [48, 28, 28])];
+        if ((base + JSON.stringify(uno)).length <= MAX) packed = uno;
+        else packed = [obj(arr[0], [28, 18, 18])];
+      }
+      return base + JSON.stringify(packed);
+    } catch (e) { return null; }
+  }
+
   /* ---------- un ejercicio ---------- */
   function semillaEj(e) { return e._ronda ? (e.id + ':r' + e._ronda) : e.id; }
   function Ejercicio(e, k, cc, cont) {
@@ -457,9 +504,10 @@
     art.appendChild(resumen);
     cont.appendChild(art);
     var itemsOrig = (e.items || []).slice();
-    var n = e.type === 'ordenar_dialogo' ? 1 : e.items.length, resueltos = 0, aciertos = 0, terminado = false, ronda = 0;
-    function item(ok) {
-      resueltos++; if (ok) aciertos++;
+    itemsOrig.forEach(function (it, idx) { if (it && typeof it === 'object') it._n = idx + 1; });
+    var n = e.type === 'ordenar_dialogo' ? 1 : e.items.length, resueltos = 0, aciertos = 0, terminado = false, ronda = 0, errores = [];
+    function item(ok, err) {
+      resueltos++; if (ok) aciertos++; else if (err) errores.push(err);
       if (resueltos >= n && !terminado) {
         terminado = true;
         if (!art.getAttribute('data-hecho')) { hechos++; art.setAttribute('data-hecho', '1'); }
@@ -469,7 +517,7 @@
         resumen.appendChild(el('button', { type: 'button', class: 'btn sec otra-vez', text: 'Try again' }));
         resumen.querySelector('.otra-vez').addEventListener('click', reiniciar);
         anunciar('Ejercicio ' + k + ' completado: ' + aciertos + ' de ' + n);
-        document.dispatchEvent(new CustomEvent('ejercicio:terminado', { detail: { ejercicio: e.id, titulo: e.title_en, numero: k, aciertos: aciertos, total: n } }));
+        document.dispatchEvent(new CustomEvent('ejercicio:terminado', { detail: { ejercicio: e.id, titulo: e.title_en, numero: k, aciertos: aciertos, total: n, detalles: (function () { try { if (typeof formatearErrores !== 'function') return ''; var s = formatearErrores(errores); return s == null ? '' : s; } catch (e) { return ''; } })() } }));
       }
     }
     function montar() {
@@ -494,7 +542,7 @@
     }
     function reiniciar() {
       ronda++;
-      resueltos = 0; aciertos = 0; terminado = false;
+      resueltos = 0; aciertos = 0; terminado = false; errores = [];
       resumen.hidden = true; resumen.textContent = '';
       cuerpo.innerHTML = '';
       if (e.type === 'ordenar_dialogo') e.items = itemsOrig.slice();
@@ -541,7 +589,7 @@
         f.classList.add(ok ? 'ok' : 'mal');
         if (/_{3,}/.test(it.prompt) && !vf && e.type !== 'corregir') pre.innerHTML = '<span class="n">' + (i + 1) + '.</span>' + conHueco(it.prompt, it.answer);
         f.appendChild(fb(ok ? 'ok' : 'mal', ok ? '¡Correcto!' : 'No es correcto.', (ok ? '' : 'Answer: ' + (vf ? it.answer : it.answer) + '. ') + it.feedback_en));
-        api.item(ok);
+        api.item(ok, ok ? null : { n: it._n || (i + 1), pregunta: (it.say ? '[audio] ' : '') + (it.prompt || it.say || ''), respuesta: o, correcta: it.answer });
       });
       ops.appendChild(b);
     });
@@ -588,7 +636,7 @@
       pintar(partes);
       f.classList.add(ok ? 'ok' : 'mal');
       f.appendChild(fb(ok ? 'ok' : 'mal', ok ? '¡Correcto!' : 'No es correcto.', (ok ? '' : 'Answer: ' + partes.join(' … ') + '. ') + it.feedback_en));
-      api.item(ok);
+      api.item(ok, ok ? null : { n: it._n || (i + 1), pregunta: it.prompt, respuesta: elegidos.join(' / '), correcta: partes.join(' / ') });
     }
     api.cuerpo.appendChild(f);
   }
@@ -610,7 +658,7 @@
       banco.appendChild(el('li', null, [b]));
     });
     f.appendChild(banco);
-    var intentos = 0, msg = null;
+    var intentos = 0, msg = null, primerFallo = null;
     function comprobar() {
       if (inp.disabled) return;
       var v = inp.value.trim();
@@ -627,8 +675,9 @@
           : fb('casi', '¡Correcto! Ojo con la tilde:', '');
         if (r === 'tilde') msg.innerHTML += ' <span lang="es"><b>' + resaltar(it.answer) + '</b></span>. <span lang="en">' + resaltar(it.feedback_en) + '</span>';
         f.appendChild(msg);
-        api.item(intentos === 1);
+        api.item(intentos === 1, intentos === 1 ? null : { n: it._n || (i + 1), pregunta: it.prompt, respuesta: primerFallo, correcta: it.answer });
       } else if (intentos < 2) {
+        if (primerFallo === null) primerFallo = v;
         caja.classList.add('mal'); f.classList.add('shake');
         setTimeout(function () { f.classList.remove('shake'); }, 450);
         msg = fb('mal', 'Todavía no.', 'Try again — look at the options.');
@@ -638,7 +687,7 @@
         msg = fb('mal', 'La respuesta es:', '');
         msg.innerHTML += ' <b lang="es">' + resaltar(it.answer) + '</b>. <span lang="en">' + resaltar(it.feedback_en) + '</span>';
         f.appendChild(msg);
-        api.item(false);
+        api.item(false, { n: it._n || (i + 1), pregunta: it.prompt, respuesta: primerFallo !== null ? primerFallo : v, correcta: it.answer });
       }
     }
     function fin(ok) {
@@ -657,7 +706,7 @@
     var bandeja = el('div', { class: 'bandeja', 'aria-label': 'Tarjetas' });
     var cajas = el('div', { class: 'cajas' });
     var sel = null, info = el('div', { class: 'info-cl', 'aria-live': 'polite' });
-    var fallos = {};
+    var fallos = {}, primerFallo = {};
     var cajaEls = cats.map(function (c) {
       var col = colorCategoria(api.cc, c);
       var b = el('button', { type: 'button', class: 'caja', 'data-cat': c, style: col ? '--c:' + col : '' });
@@ -670,14 +719,15 @@
       var it = e.items[+t.getAttribute('data-i')], cat = caja.getAttribute('data-cat');
       info.innerHTML = '';
       if (cat === it.answer) {
-        var prim = !fallos[t.getAttribute('data-i')];
+        var idxOk = t.getAttribute('data-i'), prim = !fallos[idxOk];
         var d = el('span', { class: 'dentro' + (prim ? '' : ' fallo'), html: resaltar(it.prompt) + ' ✓' });
         caja.appendChild(d); t.remove(); sel = null; caja.classList.add('pop');
         setTimeout(function () { caja.classList.remove('pop'); }, 400);
         info.appendChild(fb('ok', '¡Correcto!', it.prompt + ' → ' + cat + '. ' + it.feedback_en));
-        api.item(prim);
+        api.item(prim, prim ? null : { n: it._n || (+idxOk + 1), pregunta: it.prompt, respuesta: primerFallo[idxOk], correcta: it.answer });
       } else {
         var idx = t.getAttribute('data-i');
+        if (primerFallo[idx] == null) primerFallo[idx] = cat;
         fallos[idx] = (fallos[idx] || 0) + 1;
         t.classList.add('shake'); setTimeout(function () { t.classList.remove('shake'); }, 450);
         if (fallos[idx] >= 2) {
@@ -685,7 +735,7 @@
           ok.appendChild(el('span', { class: 'dentro fallo', html: resaltar(it.prompt) }));
           t.remove(); sel = null;
           info.appendChild(fb('mal', 'Va en «' + it.answer + '».', it.feedback_en));
-          api.item(false);
+          api.item(false, { n: it._n || (+idx + 1), pregunta: it.prompt, respuesta: primerFallo[idx], correcta: it.answer });
         } else {
           info.appendChild(fb('mal', 'No va en «' + cat + '».', 'Try the other group.'));
         }
@@ -720,7 +770,7 @@
     function usar(d) { var o = d.getAttribute('data-der'); quedan[o]--; if (quedan[o] <= 0) { d.classList.add('hecha'); d.disabled = true; } }
     var caja = el('div', { class: 'parejas' });
     var cI = el('div', { class: 'colu', 'aria-label': 'Columna A' }), cD = el('div', { class: 'colu', 'aria-label': 'Columna B' });
-    var info = el('div', { 'aria-live': 'polite' }), sel = null, fallos = {};
+    var info = el('div', { 'aria-live': 'polite' }), sel = null, fallos = {}, primerFallo = {};
     var dEls = der.map(function (o) {
       var b = el('button', { type: 'button', class: 'op', 'data-der': o, html: resaltar(o) });
       b.addEventListener('click', function () { if (sel && !b.classList.contains('hecha')) unir(sel, b); });
@@ -735,8 +785,9 @@
         izq.innerHTML = resaltar(it.prompt) + '<span class="par">→ ' + resaltar(o) + ' ✓</span>';
         usar(d); sel = null;
         info.appendChild(fb('ok', '¡Correcto!', it.feedback_en));
-        api.item(prim);
+        api.item(prim, prim ? null : { n: it._n || (i + 1), pregunta: it.prompt, respuesta: primerFallo[i], correcta: it.answer });
       } else {
+        if (primerFallo[i] == null) primerFallo[i] = o;
         fallos[i] = (fallos[i] || 0) + 1;
         d.classList.add('shake'); setTimeout(function () { d.classList.remove('shake'); }, 450);
         if (fallos[i] >= 2) {
@@ -745,7 +796,7 @@
           izq.innerHTML = resaltar(it.prompt) + '<span class="par" style="color:var(--mal)">→ ' + resaltar(it.answer) + '</span>';
           usar(ok); sel = null;
           info.appendChild(fb('mal', 'La pareja es: ' + it.prompt + ' → ' + it.answer + '.', it.feedback_en));
-          api.item(false);
+          api.item(false, { n: it._n || (i + 1), pregunta: it.prompt, respuesta: primerFallo[i], correcta: it.answer });
         } else info.appendChild(fb('mal', 'No es su pareja.', 'Try again.'));
       }
     }
@@ -779,7 +830,7 @@
         b.addEventListener('click', function () { if (btn.disabled) return; (b.parentNode === fichas ? linea : fichas).appendChild(b); });
         fichas.appendChild(b);
       });
-      var intentos = 0, msg = null;
+      var intentos = 0, msg = null, primerFallo = null;
       borrar.addEventListener('click', function () { $$('.ficha-p', linea).forEach(function (b) { fichas.appendChild(b); }); });
       btn.addEventListener('click', function () {
         var frase = $$('.ficha-p', linea).map(function (b) { return b.getAttribute('data-w'); }).join(' ');
@@ -793,8 +844,9 @@
           linea.innerHTML = '<span>' + resaltar(it.answer) + '</span>';
           msg = fb(ok ? 'ok' : 'mal', ok ? '¡Correcto!' : 'La frase es: ' + it.answer, it.feedback_en);
           f.appendChild(msg); f.classList.add(ok ? 'ok' : 'mal');
-          api.item(ok && intentos === 1);
+          api.item(ok && intentos === 1, (ok && intentos === 1) ? null : { n: it._n || (i + 1), pregunta: it.prompt, respuesta: primerFallo !== null ? primerFallo : frase, correcta: it.answer });
         } else {
+          if (primerFallo === null) primerFallo = frase;
           linea.classList.add('mal'); f.classList.add('shake'); setTimeout(function () { f.classList.remove('shake'); linea.classList.remove('mal'); }, 450);
           var otra = it.options.filter(function (o) { return o !== it.answer && sinTildes(o) === sinTildes(frase); })[0];
           msg = fb('mal', 'Todavía no.', otra ? 'That order is not the one we want here. Try again.' : 'Try another order.');
@@ -817,7 +869,7 @@
     var bandeja = el('div', { class: 'bandeja' });
     var info = el('div', { 'aria-live': 'polite' });
     var lista = el('ul', { class: 'frases-plano', 'aria-label': 'Frases' });
-    var i = 0, fallos = 0, zonasEls = [];
+    var i = 0, fallos = 0, primerFallo = null, zonasEls = [];
     if (modoZonas) {
       sc.zones.forEach(function (z) {
         var b = el('button', { type: 'button', class: 'zona' + (z.label_pos === 'above' ? ' arriba' : ''), 'data-zona': z.id, style: 'left:' + z.x + '%;top:' + z.y + '%', 'aria-label': z.label, html: '<span class="zl">' + escH(z.label) + '</span>' });
@@ -839,10 +891,12 @@
         lista.appendChild(el('li', { html: '<span>✓</span><span lang="es">' + resaltar(modoZonas ? (it.sentence || frase) : frase) + '</span>' }));
         decir(modoZonas ? (it.sentence || '') : frase);
         info.appendChild(fb('ok', '¡Correcto!', it.feedback_en));
-        api.item(fallos === 0);
-        i++; fallos = 0;
+        var corrTxt = modoZonas ? ((sc.zones.filter(function (q) { return q.id === it.zone; })[0] || {}).label || it.zone) : it.answer;
+        api.item(fallos === 0, fallos === 0 ? null : { n: it._n || (i + 1), pregunta: (modoZonas ? '[escena] ' : '') + it.prompt, respuesta: primerFallo, correcta: corrTxt });
+        i++; fallos = 0; primerFallo = null;
         setTimeout(mostrar, 250);
       } else {
+        if (primerFallo === null) primerFallo = modoZonas ? ((sc.zones.filter(function (q) { return q.id === valor; })[0] || {}).label || valor) : valor;
         fallos++;
         pieza.classList.add('shake'); setTimeout(function () { pieza.classList.remove('shake'); }, 450);
         if (!modoZonas) { pieza.disabled = true; pieza.classList.add('puesta'); }
@@ -928,7 +982,7 @@
   function rOrdenarDialogo(api) {
     var e = api.e, pasos = e.steps.slice(), orden = mezclar(pasos.map(function (_, k) { return k; }), semillaEj(e));
     if (orden.every(function (x, k) { return x === k; })) orden.reverse();
-    var lista = el('ol', { class: 'orden-dialogo' }), info = el('div', { 'aria-live': 'polite' }), intentos = 0, hecho = false;
+    var lista = el('ol', { class: 'orden-dialogo' }), info = el('div', { 'aria-live': 'polite' }), intentos = 0, hecho = false, primerFallo = null;
     function fila(k) {
       var t = pasos[k], m = t.match(/^([^:]{1,40}):\s*(.*)$/);
       var li = el('li', { 'data-k': k });
@@ -951,12 +1005,13 @@
       hecho = true; btn.disabled = true; sol.hidden = true;
       $$('.mover button', lista).forEach(function (b) { b.disabled = true; });
       info.innerHTML = ''; info.appendChild(fb(ok ? 'ok' : 'mal', ok ? '¡Correcto!' : 'Este es el orden correcto.', e.feedback_en || ''));
-      api.item(ok && intentos === 1);
+      api.item(ok && intentos === 1, (ok && intentos === 1) ? null : { n: 1, pregunta: 'Ordenar diálogo: ' + (e.title_en || ''), respuesta: primerFallo || 'orden incorrecto', correcta: pasos.map(function (p) { return limpiarTxtErr(p, 18); }).join(' / ') });
     }
     btn.addEventListener('click', function () {
       intentos++;
       var r = marcar();
       if (r === true) return terminar(true);
+      if (primerFallo === null) primerFallo = $$('li', lista).map(function (li) { return limpiarTxtErr(pasos[+li.getAttribute('data-k')], 18); }).join(' / ');
       info.innerHTML = ''; info.appendChild(fb('mal', 'Todavía no.', r + ' of ' + pasos.length + ' lines are in the right place (green). Move the red ones.'));
       if (intentos >= 2) sol.hidden = false;
     });
@@ -982,7 +1037,7 @@
     var btn = el('button', { type: 'button', class: 'btn', text: 'Comprobar' });
     caja.appendChild(inp); caja.appendChild(btn); f.appendChild(caja);
     var acepta = (it.accept && it.accept.length ? it.accept : [it.answer]);
-    var intentos = 0, msg = null;
+    var intentos = 0, msg = null, primerFallo = null;
     function comprobar() {
       if (inp.disabled) return;
       var v = inp.value.trim(); if (!v) { inp.focus(); return; }
@@ -994,14 +1049,15 @@
         fin(true);
         msg = r === 'exacto' ? fb('ok', '¡Correcto!', it.feedback_en) : fb('casi', '¡Correcto! Ojo con la tilde:', '');
         if (r === 'tilde') msg.innerHTML += ' <b lang="es">' + escH(it.answer) + '</b>. <span lang="en">' + escH(it.feedback_en || '') + '</span>';
-        f.appendChild(msg); api.item(intentos === 1);
+        f.appendChild(msg); api.item(intentos === 1, intentos === 1 ? null : { n: it._n || (i + 1), pregunta: '[audio] ' + (it.prompt || it.say || ''), respuesta: primerFallo, correcta: it.answer });
       } else if (intentos < 2) {
+        if (primerFallo === null) primerFallo = v;
         caja.classList.add('mal'); f.classList.add('shake'); setTimeout(function () { f.classList.remove('shake'); }, 450);
         msg = fb('mal', 'Todavía no.', 'Listen again (🔊) and try once more.'); f.appendChild(msg); inp.select();
       } else {
         fin(false);
         msg = fb('mal', 'Se escribe:', ''); msg.innerHTML += ' <b lang="es">' + escH(it.answer) + '</b>. <span lang="en">' + escH(it.feedback_en || '') + '</span>';
-        f.appendChild(msg); api.item(false);
+        f.appendChild(msg); api.item(false, { n: it._n || (i + 1), pregunta: '[audio] ' + (it.prompt || it.say || ''), respuesta: primerFallo !== null ? primerFallo : v, correcta: it.answer });
       }
     }
     function fin(ok) { inp.disabled = true; btn.disabled = true; caja.classList.remove('mal'); caja.classList.add(ok ? 'ok' : 'mal'); f.classList.add(ok ? 'ok' : 'mal'); }
@@ -1031,13 +1087,13 @@
     var acc = el('p', { class: 'acciones' }, [mic, ' ', yo]);
     f.appendChild(acc);
     var info = el('div', { 'aria-live': 'polite' }); f.appendChild(info);
-    var intentos = 0, listo = false, oyendo = false;
+    var intentos = 0, listo = false, oyendo = false, primerFallo = null;
     function fin(ok, txt) {
       if (listo) return; listo = true; mic.disabled = true; yo.disabled = true; f.classList.add(ok ? 'ok' : 'mal');
       info.innerHTML = ''; info.appendChild(fb(ok ? 'ok' : 'casi', ok ? '¡Muy bien!' : 'Bien, sigue practicando.', txt));
-      api.item(ok && intentos <= 1);
+      api.item(ok && intentos <= 1, (ok && intentos <= 1) ? null : { n: it._n || (i + 1), pregunta: '[hablar] ' + (it.prompt || it.phrase || ''), respuesta: primerFallo || 'Ya lo dije (sin verificación)', correcta: it.phrase || it.answer || '' });
     }
-    yo.addEventListener('click', function () { fin(false, 'Compare with the model: «' + it.phrase + '».'); });
+    yo.addEventListener('click', function () { if (primerFallo === null) primerFallo = 'Ya lo dije (sin micrófono)'; fin(false, 'Compare with the model: «' + it.phrase + '».'); });
     mic.addEventListener('click', function () {
       if (oyendo || listo || !Reco) return;
       var r; try { r = new Reco(); } catch (err) { return; }
@@ -1048,7 +1104,7 @@
         var alts = [].slice.call(ev.results[0]).map(function (x) { return x.transcript; });
         var mejor = alts.map(function (t) { return [t, parecido(t, it.phrase)]; }).sort(function (a, b) { return b[1] - a[1]; })[0];
         if (mejor[1] >= 0.6) fin(true, 'We heard: «' + mejor[0] + '».');
-        else { info.innerHTML = ''; info.appendChild(fb('mal', 'Otra vez.', 'We heard: «' + mejor[0] + '». Listen to the model (🔊) and try again.')); if (intentos >= 3) fin(false, 'Model: «' + it.phrase + '».'); }
+        else { if (primerFallo === null) primerFallo = 'oído: ' + mejor[0]; info.innerHTML = ''; info.appendChild(fb('mal', 'Otra vez.', 'We heard: «' + mejor[0] + '». Listen to the model (🔊) and try again.')); if (intentos >= 3) fin(false, 'Model: «' + it.phrase + '».'); }
       };
       r.onerror = function (ev) { info.innerHTML = ''; info.appendChild(fb('mal', 'No te oímos.', ev.error === 'not-allowed' ? 'Allow the microphone, or press «Ya lo dije».' : 'Try again, or press «Ya lo dije».')); };
       r.onend = function () { oyendo = false; mic.classList.remove('oyendo'); mic.textContent = '🎤 Hablar'; };
